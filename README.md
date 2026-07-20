@@ -38,18 +38,18 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-datasync` is a **storage-tier consumer** — it references buckets, file systems, IAM roles, subnets, security groups, and a log group by ARN, and emits a task ARN that scheduling and monitoring start or watch.
+`terraform-aws-datasync` is a **storage-tier consumer** — it references buckets, file systems, IAM roles, subnets, security groups, and a log group by ARN, and emits a task ARN that scheduling and monitoring start or watch.
 
 ```mermaid
 flowchart LR
- s3["tf-mod-aws-s3-bucket<br/>bucket arn"]
- efs["tf-mod-aws-efs<br/>file system arn"]
- iam["tf-mod-aws-iam-role<br/>bucket-access role arn"]
- vpc["tf-mod-aws-vpc<br/>subnet arn"]
- sg["tf-mod-aws-security-group<br/>sg arns"]
- log["tf-mod-aws-cloudwatch-log-group<br/>log group arn"]
- ds["tf-mod-aws-datasync"]
- eb["tf-mod-aws-eventbridge<br/>schedule / start"]
+ s3["terraform-aws-s3-bucket<br/>bucket arn"]
+ efs["terraform-aws-efs<br/>file system arn"]
+ iam["terraform-aws-iam-role<br/>bucket-access role arn"]
+ vpc["terraform-aws-vpc<br/>subnet arn"]
+ sg["terraform-aws-security-group<br/>sg arns"]
+ log["terraform-aws-cloudwatch-log-group<br/>log group arn"]
+ ds["terraform-aws-datasync"]
+ eb["terraform-aws-eventbridge<br/>schedule / start"]
 
  s3 -->|"s3_bucket_arn"| ds
  efs -->|"efs_file_system_arn"| ds
@@ -68,7 +68,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-datasync"]
+ subgraph mod["terraform-aws-datasync"]
  task["aws_datasync_task.this<br/>(keystone)<br/>options + schedule + filters + report"]
  s3loc["aws_datasync_location_s3.this<br/>for_each locations.s3"]
  efsloc["aws_datasync_location_efs.this<br/>for_each locations.efs"]
@@ -135,10 +135,10 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📋 AWS Prerequisites
 
 - **Service-linked role:** `AWSServiceRoleForDataSync` is auto-created on first use (needs `iam:CreateServiceLinkedRole` for `datasync.amazonaws.com`). DataSync uses it for task execution.
-- **S3 location role (mandatory for S3 locations):** an IAM role assumable by `datasync.amazonaws.com` granting `s3:ListBucket` / `s3:GetObject` / `s3:PutObject` (and `s3:GetObjectTagging` / `s3:PutObjectTagging` when preserving object tags) on the target bucket. Wire `bucket_access_role_arn` from `tf-mod-aws-iam-role`; the Terraform identity needs `iam:PassRole` on it.
+- **S3 location role (mandatory for S3 locations):** an IAM role assumable by `datasync.amazonaws.com` granting `s3:ListBucket` / `s3:GetObject` / `s3:PutObject` (and `s3:GetObjectTagging` / `s3:PutObjectTagging` when preserving object tags) on the target bucket. Wire `bucket_access_role_arn` from `terraform-aws-iam-role`; the Terraform identity needs `iam:PassRole` on it.
 - **EFS locations:** the **EFS mount target must already exist** in the subnet you reference. DataSync places ENIs in that subnet (`subnet_arn` + `security_group_arns`). TLS (`in_transit_encryption = "TLS1_2"`) additionally requires `file_system_access_role_arn`.
 - **NFS / SMB locations:** require a **deployed, reachable DataSync agent** (on-prem VMware/Hyper-V/KVM/EC2). Activate via an `ip_address` (port 80 reachable from the runner) or a pre-fetched `activation_key`. Cloud-only S3↔EFS transfers need **no** agent.
-- **CloudWatch logging:** a log group plus a resource policy permitting `datasync.amazonaws.com` to write to it. Wire `cloudwatch_log_group_arn` from `tf-mod-aws-cloudwatch-log-group`.
+- **CloudWatch logging:** a log group plus a resource policy permitting `datasync.amazonaws.com` to write to it. Wire `cloudwatch_log_group_arn` from `terraform-aws-cloudwatch-log-group`.
 - **Enhanced task mode:** `task_mode = "ENHANCED"` is **S3 → S3 only** and exposes richer per-object metrics; it is incompatible with EFS/NFS/SMB locations.
 - **Region:** DataSync is **regional** — there is **no us-east-1 global constraint** and no `region` variable. Source and destination must be reachable from the task's Region.
 - **Quotas** (per [AWS DataSync quotas](https://docs.aws.amazon.com/datasync/latest/userguide/datasync-limits.html)):
@@ -151,7 +151,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-datasync/
+terraform-aws-datasync/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name → task → locations → agents → tags → timeouts
 ├── main.tf # locals (key→ARN merge) + agent / s3 / efs / nfs / smb / task.this
@@ -168,25 +168,25 @@ Smallest working call — a cloud-only S3 → EFS one-shot transfer (no agent), 
 
 ```hcl
 module "backup_sync" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-s3-to-efs"
 
   locations = {
     s3 = {
       src = {
-        s3_bucket_arn = module.data_bucket.arn # from tf-mod-aws-s3-bucket
+        s3_bucket_arn = module.data_bucket.arn # from terraform-aws-s3-bucket
         subdirectory  = "/exports"
-        s3_config     = { bucket_access_role_arn = module.ds_role.arn } # from tf-mod-aws-iam-role
+        s3_config     = { bucket_access_role_arn = module.ds_role.arn } # from terraform-aws-iam-role
       }
     }
     efs = {
       dst = {
-        efs_file_system_arn = module.archive_efs.arn # from tf-mod-aws-efs
+        efs_file_system_arn = module.archive_efs.arn # from terraform-aws-efs
         subdirectory        = "/incoming"
         ec2_config = {
-          subnet_arn          = module.vpc.private_subnet_arns[0] # from tf-mod-aws-vpc
-          security_group_arns = [module.ds_sg.arn]                # from tf-mod-aws-security-group
+          subnet_arn          = module.vpc.private_subnet_arns[0] # from terraform-aws-vpc
+          security_group_arns = [module.ds_sg.arn]                # from terraform-aws-security-group
         }
       }
     }
@@ -195,7 +195,7 @@ module "backup_sync" {
   task = {
     source_location_key      = "src"
     destination_location_key = "dst"
-    cloudwatch_log_group_arn = module.ds_logs.arn # from tf-mod-aws-cloudwatch-log-group
+    cloudwatch_log_group_arn = module.ds_logs.arn # from terraform-aws-cloudwatch-log-group
   }
 
   tags = {
@@ -213,14 +213,14 @@ module "backup_sync" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `locations.s3[*].s3_bucket_arn` | `string` (bucket ARN) | `tf-mod-aws-s3-bucket` |
-| `locations.s3[*].s3_config.bucket_access_role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `locations.efs[*].efs_file_system_arn` | `string` (EFS ARN) | `tf-mod-aws-efs` |
-| `locations.efs[*].ec2_config.subnet_arn` | `string` (subnet ARN) | `tf-mod-aws-vpc` |
-| `locations.efs[*].ec2_config.security_group_arns` | `list(string)` (SG ARNs) | `tf-mod-aws-security-group` |
-| `locations.smb[*].password` | `string` (sensitive) | `tf-mod-aws-secrets-manager` |
-| `task.cloudwatch_log_group_arn` | `string` (log group ARN) | `tf-mod-aws-cloudwatch-log-group` |
-| `task.task_report_config.s3_destination.*` | `string` (bucket + role ARN) | `tf-mod-aws-s3-bucket` / `tf-mod-aws-iam-role` |
+| `locations.s3[*].s3_bucket_arn` | `string` (bucket ARN) | `terraform-aws-s3-bucket` |
+| `locations.s3[*].s3_config.bucket_access_role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `locations.efs[*].efs_file_system_arn` | `string` (EFS ARN) | `terraform-aws-efs` |
+| `locations.efs[*].ec2_config.subnet_arn` | `string` (subnet ARN) | `terraform-aws-vpc` |
+| `locations.efs[*].ec2_config.security_group_arns` | `list(string)` (SG ARNs) | `terraform-aws-security-group` |
+| `locations.smb[*].password` | `string` (sensitive) | `terraform-aws-secrets-manager` |
+| `task.cloudwatch_log_group_arn` | `string` (log group ARN) | `terraform-aws-cloudwatch-log-group` |
+| `task.task_report_config.s3_destination.*` | `string` (bucket + role ARN) | `terraform-aws-s3-bucket` / `terraform-aws-iam-role` |
 
 ### Emits
 
@@ -247,7 +247,7 @@ module "backup_sync" {
 
 ```hcl
 module "sync" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-s3-efs"
 
@@ -285,7 +285,7 @@ module "sync" {
 ```hcl
 # Source location is managed by another stack; we only create the destination here.
 module "sync" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-into-archive"
 
@@ -313,7 +313,7 @@ module "sync" {
 
 ```hcl
 module "nightly" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name      = "casey-nightly-archive"
   locations = local.s3_pair # two S3 locations keyed "src" / "dst"
@@ -336,7 +336,7 @@ module "nightly" {
 
 ```hcl
 module "filtered" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name      = "casey-filtered"
   locations = local.s3_pair
@@ -353,16 +353,16 @@ module "filtered" {
 </details>
 
 <details>
-<summary><strong>5 · Task logging to CloudWatch (wired from <code>tf-mod-aws-cloudwatch-log-group</code>)</strong></summary>
+<summary><strong>5 · Task logging to CloudWatch (wired from <code>terraform-aws-cloudwatch-log-group</code>)</strong></summary>
 
 ```hcl
 module "ds_logs" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-log-group?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-log-group?ref=v1.0.0"
   name   = "/aws/datasync/casey"
 }
 
 module "logged_sync" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name      = "casey-logged"
   locations = local.s3_pair
 
@@ -380,7 +380,7 @@ module "logged_sync" {
 
 ```hcl
 module "onprem_nfs" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-nfs-to-s3"
 
@@ -425,11 +425,11 @@ module "onprem_nfs" {
 ```hcl
 variable "smb_password" {
   type      = string
-  sensitive = true # source from tf-mod-aws-secrets-manager, never hard-code
+  sensitive = true # source from terraform-aws-secrets-manager, never hard-code
 }
 
 module "smb_sync" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name   = "casey-smb-to-efs"
   agents = { dc1 = { activation_key = var.smb_agent_key } }
@@ -470,7 +470,7 @@ module "smb_sync" {
 
 ```hcl
 module "tls_efs" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-tls-efs"
 
@@ -500,7 +500,7 @@ module "tls_efs" {
 
 ```hcl
 module "enhanced" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-cross-bucket"
 
@@ -525,7 +525,7 @@ module "enhanced" {
 
 ```hcl
 module "reported" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name      = "casey-reported"
   locations = local.s3_pair
 
@@ -552,7 +552,7 @@ module "reported" {
 
 ```hcl
 module "safe" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name      = "casey-safe-copy"
   locations = local.s3_pair
 
@@ -581,7 +581,7 @@ provider "aws" {
 }
 
 module "tagged" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name      = "casey-tagged"
   locations = local.s3_pair
 
@@ -608,18 +608,18 @@ module "tagged" {
 # DataSync inherits encryption from the bucket/file system it reads/writes — there is
 # no kms_key_id on the location itself. Encrypt at the storage tier, then point here.
 module "cmk" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/datasync"
 }
 
 module "encrypted_bucket" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   bucket      = "casey-encrypted-src"
   kms_key_arn = module.cmk.arn # SSE-KMS with the CMK
 }
 
 module "sync" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name   = "casey-encrypted-sync"
 
   locations = {
@@ -646,7 +646,7 @@ module "sync" {
 # ⚠️ EXCEPTION: disables integrity verification and logging. Only for throwaway/dev
 # copies of non-PII data. Document the justification in your root module.
 module "fast_dev_copy" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
   name      = "dev-fast-copy"
   locations = local.s3_pair
 
@@ -669,20 +669,20 @@ module "fast_dev_copy" {
 ```hcl
 # Customer-managed CMK for the landing bucket
 module "cmk" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/migration"
 }
 
 # Encrypted landing bucket
 module "landing" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   bucket      = "casey-migration-landing"
   kms_key_arn = module.cmk.arn
 }
 
 # Least-privilege bucket-access role (trusts datasync.amazonaws.com; granted s3:* on the bucket + kms on the CMK)
 module "ds_role" {
-  source              = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source              = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name                = "casey-datasync-s3"
   assume_role_policy  = data.aws_iam_policy_document.datasync_trust.json
   managed_policy_arns = [module.ds_s3_policy.arn]
@@ -690,22 +690,22 @@ module "ds_role" {
 
 # Networking for the agent ENIs + log target
 module "ds_logs" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-log-group?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-log-group?ref=v1.0.0"
   name   = "/aws/datasync/casey-migration"
 }
 
 # This module — agent + NFS source + S3 destination + schedule + report
 module "migration" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-datasync?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-datasync?ref=v1.0.0"
 
   name = "casey-nas-migration"
 
   agents = {
     dc1 = {
       ip_address          = "10.20.30.40"
-      security_group_arns = [module.ds_sg.arn]                  # from tf-mod-aws-security-group
-      subnet_arns         = [module.vpc.private_subnet_arns[0]] # from tf-mod-aws-vpc
-      vpc_endpoint_id     = module.ds_endpoint.id               # from tf-mod-aws-vpc-endpoint
+      security_group_arns = [module.ds_sg.arn]                  # from terraform-aws-security-group
+      subnet_arns         = [module.vpc.private_subnet_arns[0]] # from terraform-aws-vpc
+      vpc_endpoint_id     = module.ds_endpoint.id               # from terraform-aws-vpc-endpoint
     }
   }
 
@@ -794,7 +794,7 @@ See `variables.tf` for the full heredoc schemas, `optional` defaults, and the ~2
 - **Force-new fields:** most **location identity** attributes recreate the location in place — `s3_bucket_arn`, `subdirectory`, `efs_file_system_arn`, NFS/SMB `server_hostname`, and `subdirectory`. Recreating a location also re-binds (and may recreate) the task. Edit deliberately.
 - **`tags` ↔ `tags_all` ↔ `default_tags`:** `var.tags` (merged with per-item tags, which win) is applied to the task and every location/agent; `tags_all` is the provider-computed merge of resource tags over provider `default_tags`, with **resource tags winning** on key conflict. `default_tags` is the caller's provider-block concern — **never** set inside this module.
 - **Eventual consistency:** an agent activated from an `ip_address` must be running and reachable on **port 80** at apply time; activation is **one-time**. Freshly created IAM/SLR may lag — a task referencing a brand-new `bucket_access_role_arn` can transiently fail and succeed on retry.
-- **Destroy ordering:** EFS locations create **ENIs** in the mount-target subnet. The DataSync location must be destroyed before its subnet / security group, or destroy fails on dependent ENIs — the resource graph handles this within the module, but a caller deleting the upstream `tf-mod-aws-vpc`/`tf-mod-aws-security-group` in the same apply must let the location go first.
+- **Destroy ordering:** EFS locations create **ENIs** in the mount-target subnet. The DataSync location must be destroyed before its subnet / security group, or destroy fails on dependent ENIs — the resource graph handles this within the module, but a caller deleting the upstream `terraform-aws-vpc`/`terraform-aws-security-group` in the same apply must let the location go first.
 - **us-east-1 globals:** **N/A.** DataSync is regional; this module never needs a region-pinned provider alias and declares no `region` variable.
 
 ---
@@ -878,7 +878,7 @@ tags_all = { "DataClass" = "internal", "Environment" = "prod" }
 | `Unable to assume role` / S3 access denied at execution | Bucket-access role trust/permissions wrong | Trust `datasync.amazonaws.com`; grant `s3:*`/`kms:*` as needed on the bucket + CMK |
 | Agent stuck `OFFLINE` / activation fails | Appliance not reachable on port 80, or wrong VPC endpoint | Verify network path/SG; confirm `vpc_endpoint_id` and `subnet_arns` |
 | `InvalidRequestException: enhanced mode requires S3` | `task_mode = "ENHANCED"` with a non-S3 location | Use only S3↔S3, or set `task_mode = "BASIC"` |
-| EFS location create fails | Mount target missing in the referenced subnet | Create the EFS mount target first (upstream `tf-mod-aws-efs`) |
+| EFS location create fails | Mount target missing in the referenced subnet | Create the EFS mount target first (upstream `terraform-aws-efs`) |
 | Destroy fails on dependent ENIs | EFS location's ENIs still attached when subnet/SG deleted | Destroy the DataSync location before the subnet/security group |
 | Task fails on `TRANSFER` log level | `cloudwatch_log_group_arn` unset or missing resource policy | Supply the log group + a policy allowing `datasync.amazonaws.com` to write |
 | Tag drift on every plan | A tag also set by provider `default_tags` with a different value | Let resource tags win, or remove the overlap from `default_tags` |
@@ -892,7 +892,7 @@ tags_all = { "DataClass" = "internal", "Environment" = "prod" }
 - [DataSync service-linked roles](https://docs.aws.amazon.com/datasync/latest/userguide/using-service-linked-roles.html)
 - [Creating a DataSync task report](https://docs.aws.amazon.com/datasync/latest/userguide/creating-task-report.html)
 - Terraform: [`aws_datasync_task`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_task) · [`aws_datasync_location_s3`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_location_s3) · [`aws_datasync_location_efs`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_location_efs) · [`aws_datasync_location_nfs`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_location_nfs) · [`aws_datasync_location_smb`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_location_smb) · [`aws_datasync_agent`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/datasync_agent)
-- Sibling modules: `tf-mod-aws-s3-bucket`, `tf-mod-aws-efs`, `tf-mod-aws-iam-role`, `tf-mod-aws-vpc`, `tf-mod-aws-security-group`, `tf-mod-aws-cloudwatch-log-group`, `tf-mod-aws-kms`, `tf-mod-aws-secrets-manager`
+- Sibling modules: `terraform-aws-s3-bucket`, `terraform-aws-efs`, `terraform-aws-iam-role`, `terraform-aws-vpc`, `terraform-aws-security-group`, `terraform-aws-cloudwatch-log-group`, `terraform-aws-kms`, `terraform-aws-secrets-manager`
 - Module internals: `SCOPE.md`
 
 ---

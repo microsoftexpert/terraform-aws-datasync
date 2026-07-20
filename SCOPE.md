@@ -1,4 +1,4 @@
-# tf-mod-aws-datasync — SCOPE
+# terraform-aws-datasync — SCOPE
 
 Composite module for an AWS DataSync transfer: a DataSync task plus its source and
 destination locations (S3 / EFS / NFS / SMB) and an optional on-prem agent. A
@@ -23,23 +23,23 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`/`id`, never created here:
 
-- S3 bucket access IAM role for the S3 location — `s3_bucket_access_role_arn` (from `tf-mod-aws-iam-role`)
-- S3 bucket being read/written — `s3_bucket_arn` (from `tf-mod-aws-s3-bucket`)
-- EFS file system + access point — `efs_file_system_arn` (from `tf-mod-aws-efs`)
-- CloudWatch Log Group for task logging — `cloudwatch_log_group_arn` (from `tf-mod-aws-cloudwatch-log-group`)
-- Mount-target subnet + security groups for EFS locations — by ARN (`tf-mod-aws-vpc` / `tf-mod-aws-security-group`)
+- S3 bucket access IAM role for the S3 location — `s3_bucket_access_role_arn` (from `terraform-aws-iam-role`)
+- S3 bucket being read/written — `s3_bucket_arn` (from `terraform-aws-s3-bucket`)
+- EFS file system + access point — `efs_file_system_arn` (from `terraform-aws-efs`)
+- CloudWatch Log Group for task logging — `cloudwatch_log_group_arn` (from `terraform-aws-cloudwatch-log-group`)
+- Mount-target subnet + security groups for EFS locations — by ARN (`terraform-aws-vpc` / `terraform-aws-security-group`)
 - KMS keys protecting the underlying storage — by ARN
 
 ## Consumes
 
 | Input | Type | Source module |
 |---|---|---|
-| `locations.s3[*].s3_config.bucket_access_role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `locations.s3[*].s3_bucket_arn` | `string` (bucket ARN) | `tf-mod-aws-s3-bucket` |
-| `locations.efs[*].efs_file_system_arn` | `string` (EFS ARN) | `tf-mod-aws-efs` |
-| `locations.efs[*].ec2_config.subnet_arn` | `string` (subnet ARN) | `tf-mod-aws-vpc` |
-| `locations.efs[*].ec2_config.security_group_arns` | `list(string)` (SG ARNs) | `tf-mod-aws-security-group` |
-| `task.cloudwatch_log_group_arn` | `string` (log group ARN) | `tf-mod-aws-cloudwatch-log-group` |
+| `locations.s3[*].s3_config.bucket_access_role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `locations.s3[*].s3_bucket_arn` | `string` (bucket ARN) | `terraform-aws-s3-bucket` |
+| `locations.efs[*].efs_file_system_arn` | `string` (EFS ARN) | `terraform-aws-efs` |
+| `locations.efs[*].ec2_config.subnet_arn` | `string` (subnet ARN) | `terraform-aws-vpc` |
+| `locations.efs[*].ec2_config.security_group_arns` | `list(string)` (SG ARNs) | `terraform-aws-security-group` |
+| `task.cloudwatch_log_group_arn` | `string` (log group ARN) | `terraform-aws-cloudwatch-log-group` |
 
 ## Required IAM permissions
 
@@ -64,7 +64,7 @@ the per-location S3 role is passed via `iam:PassRole`.
 ## AWS Prerequisites
 
 - **Service-linked role:** `AWSServiceRoleForDataSync` (auto-created on first use; needs `iam:CreateServiceLinkedRole`).
-- **S3 location role:** an IAM role assumable by `datasync.amazonaws.com` granting `s3:ListBucket` / `s3:GetObject` / `s3:PutObject` on the bucket — wire `bucket_access_role_arn` from `tf-mod-aws-iam-role`; caller needs `iam:PassRole`.
+- **S3 location role:** an IAM role assumable by `datasync.amazonaws.com` granting `s3:ListBucket` / `s3:GetObject` / `s3:PutObject` on the bucket — wire `bucket_access_role_arn` from `terraform-aws-iam-role`; caller needs `iam:PassRole`.
 - **EFS locations:** require a mount-target subnet ARN and security-group ARNs (DataSync creates ENIs in that subnet).
 - **NFS/SMB locations:** require a **deployed DataSync agent** (on-prem VMware/Hyper-V/KVM or EC2) and its activation key; cloud-only S3↔EFS transfers do not need an agent. Agent activation from an `ip_address` requires the appliance reachable on **port 80** at apply time.
 - **Enhanced task mode:** `task_mode = "ENHANCED"` is **S3 → S3 only** (richer per-object metrics); incompatible with EFS/NFS/SMB locations.
